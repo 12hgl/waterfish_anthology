@@ -987,6 +987,62 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 .subnav-item .tag { margin-left: 6px; }
 
+/* 卡片标题行：右侧放即时保存状态 */
+.section-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 14px; margin-bottom: 5px;
+}
+.section-head .section-title { margin: 0; }
+.section-head-main { min-width: 0; }
+.section-head-main .section-status { display: block; margin-top: 4px; white-space: normal; }
+.pub-admin-alert {
+  margin-top: 12px; padding: 10px 13px;
+  border: 1px solid var(--warn); border-radius: var(--r);
+  background: var(--warn-soft); color: var(--ink-2);
+  font-size: 11.5px; line-height: 1.6; word-break: break-word;
+  font-family: var(--mono);
+}
+.section-status {
+  flex: none; font-size: 11.5px; color: var(--ink-3);
+  font-family: var(--mono); white-space: nowrap;
+  transition: color .15s var(--ease);
+}
+.section-status[data-kind="ok"] { color: var(--ok); }
+.section-status[data-kind="err"] { color: var(--err); }
+.section-status[data-kind="new"] { color: var(--accent-ink); }
+
+/* 长页面小节锚点导航（管理员设置） */
+.sec-nav {
+  position: sticky; top: 0; z-index: 3;
+  display: flex; gap: 6px; flex-wrap: wrap;
+  padding: 10px 0; margin: 0 0 16px;
+  background: var(--paper);
+  box-shadow: 0 1px 0 var(--line);
+}
+.sec-nav-item {
+  appearance: none; cursor: pointer; font-family: inherit;
+  font-size: 12px; font-weight: 600;
+  padding: 5px 13px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-3);
+  transition: color .15s var(--ease), border-color .15s var(--ease), background .15s var(--ease);
+}
+.sec-nav-item:hover { color: var(--ink); border-color: var(--line-strong); }
+.sec-nav-item.is-active {
+  color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft);
+}
+.section[id^="sec"] { scroll-margin-top: 58px; }
+
+/* 关于页数据统计 */
+.stat-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0 2px; }
+.stat {
+  flex: 1 1 120px; min-width: 0;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
+.stat b { display: block; font-family: var(--serif); font-size: 19px; line-height: 1.25; }
+.stat span { font-size: 11.5px; color: var(--ink-3); }
+.about-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
 /* ---------- 外观控件 ---------- */
 
 .ap-block { min-width: 0; }

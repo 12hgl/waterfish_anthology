@@ -268,6 +268,12 @@ export function fmtCount(n) {
 }
 
 export function debounce(fn, ms = 260) {
-  let t;
-  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  let t = 0;
+  let last = [];
+  const run = (...args) => { t = 0; return fn(...args); };
+  const d = (...args) => { last = args; clearTimeout(t); t = setTimeout(() => run(...args), ms); };
+  // 立即执行挂起的一次调用（切页 / 切标签前用，避免状态显示滞后）
+  d.flush = () => (t ? (clearTimeout(t), run(...last)) : undefined);
+  d.cancel = () => { clearTimeout(t); t = 0; };
+  return d;
 }

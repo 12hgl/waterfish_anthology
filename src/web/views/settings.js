@@ -6,27 +6,36 @@ import * as ui from '../ui.js';
 import { openPublisherConfigDialog } from '../publish.js';
 
 const TUTORIAL_URL = 'https://blog.waterfish.ren/article/4023794e-eb27-8082-a989-db0ca64a70c9';
+const REPO_URL = 'https://github.com/12hgl/waterfish_anthology';
 
 export async function render(el, ctx) {
   const st = ctx.state || await ctx.refreshState();
   const isAdmin = !!st.user?.isAdmin || st.user?.source === 'local';
   const userName = st.user?.name || '未知';
 
+  // 子标签支持深链：#settings/admin 直达管理员设置，刷新与前进后退都保留
+  const tabsDef = [
+    { id: 'publish', label: '发布设置' },
+    ...(isAdmin ? [{ id: 'admin', label: '管理员设置' }] : []),
+    { id: 'about', label: '关于与更新' },
+  ];
+  const initial = tabsDef.some((t) => t.id === ctx.params?.id) ? ctx.params.id : 'publish';
+
   el.innerHTML = `
     <div class="page-head">
       <div>
         <h1 class="page-title">设置</h1>
+        <p class="page-sub">发布平台、图床与存储；外观在左下角账号卡片里</p>
       </div>
     </div>
 
-    <div class="subnav" id="subnav">
-      <button class="subnav-item is-active" data-tab="publish">发布设置</button>
-      ${isAdmin ? '<button class="subnav-item" data-tab="admin">管理员设置</button>' : ''}
-      <button class="subnav-item" data-tab="about">关于与更新</button>
+    <div class="subnav" id="subnav" role="tablist">
+      ${tabsDef.map((t) => `<button class="subnav-item${t.id === initial ? ' is-active' : ''}" role="tab"
+        aria-selected="${t.id === initial}" data-tab="${t.id}">${t.label}</button>`).join('')}
     </div>
 
     <!-- 发布设置（所有账号可用；平台安装 / 卸载在管理员设置） -->
-    <div data-panel="publish">
+    <div data-panel="publish" role="tabpanel" ${initial === 'publish' ? '' : 'hidden'}>
       <div class="card card-pad section">
         <div class="section-title">发布文章（Beta）</div>
         <div class="exp-row">
@@ -42,7 +51,10 @@ export async function render(el, ctx) {
       </div>
 
       <div class="card card-pad section">
-        <div class="section-title">平台密钥</div>
+        <div class="section-head">
+          <div class="section-title">平台密钥</div>
+          <span class="section-status" id="pubKeysStatus"></span>
+        </div>
         <p class="section-desc">各发布平台的密钥在这里配置，仅保存在你自己的账号下。</p>
         <div class="pub-admin-list" id="pubKeys"></div>
       </div>
@@ -50,22 +62,35 @@ export async function render(el, ctx) {
 
     <!-- 管理员设置：平台安装 + 图床 + 存储路径 + GitHub 加速（仅管理员可见） -->
     ${isAdmin ? `
-    <div data-panel="admin" hidden>
-      <div class="card card-pad section">
-        <div class="section-title">已安装平台</div>
-        <p class="section-desc">装一次全体账号可用。</p>
+    <div data-panel="admin" role="tabpanel" ${initial === 'admin' ? '' : 'hidden'}>
+      <nav class="sec-nav" id="secNav" aria-label="管理员设置小节">
+        <button class="sec-nav-item is-active" data-sec="secPlatform">平台</button>
+        <button class="sec-nav-item" data-sec="secCloud">图床</button>
+        <button class="sec-nav-item" data-sec="secStorage">存储</button>
+        <button class="sec-nav-item" data-sec="secNet">网络</button>
+      </nav>
+
+      <div class="card card-pad section" id="secPlatform">
+        <div class="section-head">
+          <div class="section-title">已安装平台</div>
+          <span class="section-status" id="pubListStatus"></span>
+        </div>
+        <p class="section-desc">装一次全体账号可用；各账号的密钥在「发布设置 · 平台密钥」里配置。</p>
         <div class="pub-admin-list" id="pubList"></div>
       </div>
 
       <div class="card card-pad section">
         <div class="section-title">下载安装（仅管理员）</div>
         <p class="section-desc">适配器代码托管在项目仓库，按需下载，不内置在安装包里。</p>
+        <div class="pub-admin-alert" id="pubListError" hidden></div>
         <div class="pub-admin-list" id="pubAvailable"></div>
-        <span class="hint" id="pubListError"></span>
       </div>
 
-      <div class="card card-pad section">
-        <div class="section-title">图床 · Cloudinary</div>
+      <div class="card card-pad section" id="secCloud">
+        <div class="section-head">
+          <div class="section-title">图床 · Cloudinary</div>
+          <span class="section-status" id="cloudStatus"></span>
+        </div>
 
         <div class="field">
           <label>启用图床</label>
@@ -91,7 +116,7 @@ export async function render(el, ctx) {
         </div>
       </div>
 
-      <div class="card card-pad section">
+      <div class="card card-pad section" id="secStorage">
         <div class="section-title">本地存储路径</div>
         <p class="section-desc">切换路径会立即搬迁数据。</p>
 
@@ -126,8 +151,11 @@ export async function render(el, ctx) {
         </div>
       </div>
 
-      <div class="card card-pad section">
-        <div class="section-title">GitHub 加速源</div>
+      <div class="card card-pad section" id="secNet">
+        <div class="section-head">
+          <div class="section-title">GitHub 加速源</div>
+          <span class="section-status" id="ghProxyStatus"></span>
+        </div>
         <p class="section-desc">「检查更新」与「下载发布适配器」需要访问 GitHub。默认直连；国内网络不通时可在此开启加速线路，仅对应用的这两类请求生效。</p>
 
         <div class="field">
@@ -165,20 +193,36 @@ export async function render(el, ctx) {
     </div>` : ''}
 
     <!-- 关于与更新 -->
-    <div data-panel="about" hidden>
+    <div data-panel="about" role="tabpanel" ${initial === 'about' ? '' : 'hidden'}>
       <div class="card card-pad section">
         <div class="section-title">关于</div>
+        <p class="section-desc">面向写作与内容整理的 Markdown 文集，文章与图片默认保存在你自己的 NAS 上。</p>
         <dl class="kv">
           <dt>应用名称</dt><dd>水鱼文集</dd>
           <dt>当前版本</dt><dd>v${ui.esc(st.version)}</dd>
           <dt>登录账号</dt><dd>${ui.esc(userName)}${isAdmin ? ' · 管理员' : ' · 成员'}${st.user?.source === 'local' ? ' · 局域网直连' : ''}</dd>
+          <dt>开源协议</dt><dd>MIT License</dd>
         </dl>
+
+        <div class="stat-row">
+          <div class="stat"><b>${ui.fmtCount(st.stats?.articles ?? 0)}</b><span>篇文章</span></div>
+          <div class="stat"><b>${ui.fmtCount(st.stats?.localImages ?? 0)}</b><span>张本地图片</span></div>
+          <div class="stat"><b>${ui.fmtCount(st.stats?.cloudImages ?? 0)}</b><span>张云图</span></div>
+        </div>
+
+        <div class="about-links">
+          <a class="btn btn-ghost btn-sm" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${ui.icon('book', 14)}<span>项目仓库</span></a>
+          <a class="btn btn-ghost btn-sm" href="${TUTORIAL_URL}" target="_blank" rel="noopener noreferrer">${ui.icon('external', 14)}<span>使用教程</span></a>
+          <a class="btn btn-ghost btn-sm" href="${REPO_URL}/issues" target="_blank" rel="noopener noreferrer">${ui.icon('alert', 14)}<span>问题反馈</span></a>
+        </div>
       </div>
 
       <div class="card card-pad section">
-        <div class="section-title">检测更新</div>
-        <p class="section-desc">当前版本 v${ui.esc(st.version)}</p>
-        <div class="update-bar">
+        <div class="section-head">
+          <div class="section-head-main">
+            <div class="section-title">检测更新</div>
+            <span class="section-status" id="updateStatus">当前版本 v${ui.esc(st.version)}</span>
+          </div>
           <button class="btn btn-primary btn-sm" id="checkUpdateBtn">${ui.icon('refresh', 14)}<span>检查更新</span></button>
         </div>
         <div class="update-result" id="updateResult" hidden></div>
@@ -190,15 +234,40 @@ export async function render(el, ctx) {
 
   const $ = (s) => el.querySelector(s);
 
-  /* ---------- 子菜单 ---------- */
+  /* ---------- 子菜单（支持 #settings/admin 深链） ---------- */
   const tabs = [...el.querySelectorAll('.subnav-item')];
   const panels = [...el.querySelectorAll('[data-panel]')];
+  let flushPending = () => {};   // 切标签前把防抖中的保存立刻提交
+
+  const showTab = (id, { sync = true } = {}) => {
+    if (!panels.some((p) => p.dataset.panel === id)) id = 'publish';
+    tabs.forEach((x) => {
+      const on = x.dataset.tab === id;
+      x.classList.toggle('is-active', on);
+      x.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    panels.forEach((p) => { p.hidden = p.dataset.panel !== id; });
+    if (sync) {
+      const hash = id === 'publish' ? '#settings' : `#settings/${id}`;
+      if (location.hash !== hash) ctx.syncHash && ctx.syncHash(hash);
+    }
+  };
   tabs.forEach((t) => {
-    t.onclick = () => {
-      tabs.forEach((x) => x.classList.toggle('is-active', x === t));
-      panels.forEach((p) => { p.hidden = p.dataset.panel !== t.dataset.tab; });
-    };
+    t.onclick = () => { flushPending(); showTab(t.dataset.tab); };
   });
+  showTab(initial, { sync: true });
+
+  /* ---------- 小节导航（管理员设置较长，点击定位） ---------- */
+  const secNav = $('#secNav');
+  if (secNav) {
+    secNav.querySelectorAll('[data-sec]').forEach((n) => {
+      n.onclick = () => {
+        secNav.querySelectorAll('[data-sec]').forEach((x) => x.classList.toggle('is-active', x === n));
+        const target = el.querySelector('#' + n.dataset.sec);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+    });
+  }
 
   /* ---------- 发布设置（即时保存） ---------- */
   const pubToggle = $('#pubToggle');
@@ -217,59 +286,51 @@ export async function render(el, ctx) {
     }
   };
 
-  /* ---------- 平台密钥（所有账号可用，仅存自己的账号下） ---------- */
+  /* ---------- 平台数据（一次请求，密钥列表与安装列表共用） ---------- */
   const pubKeys = $('#pubKeys');
-  const paintPubKeys = async () => {
-    if (!pubKeys) return;
-    pubKeys.innerHTML = '<div class="pub-admin-loading">加载中…</div>';
-    let installed = [];
-    try {
-      installed = (await api.publishers()).installed || [];
-    } catch (e) {
-      pubKeys.innerHTML = `<div class="hint" style="color:var(--err)">加载失败：${ui.esc(e.message)}</div>`;
-      return;
-    }
-    if (!installed.length) {
-      pubKeys.innerHTML = '<div class="pub-admin-empty">还没有已安装的发布平台（由管理员在「管理员设置」中安装）</div>';
-      return;
-    }
-    pubKeys.innerHTML = installed.map((p) => `
-      <div class="pub-admin-row">
-        <div class="pub-admin-info">
-          <b>${ui.esc(p.name || p.id)}</b>
-          <span class="pub-admin-meta">v${ui.esc(p.version || '?')}${p.config && Object.keys(p.config).length ? ' · 已配置' : ''}</span>
-          ${p.desc ? `<span class="pub-admin-desc">${ui.esc(p.desc)}</span>` : ''}
-        </div>
-        <div class="pub-admin-ops">
-          <button class="btn btn-ghost btn-sm" data-key-config="${ui.esc(p.id)}" ${p.missing ? 'disabled' : ''}>配置密钥</button>
-        </div>
-      </div>`).join('');
-    pubKeys.querySelectorAll('[data-key-config]').forEach((btn) => {
-      btn.onclick = () => {
-        const meta = installed.find((p) => p.id === btn.dataset.keyConfig);
-        if (meta) openPublisherConfigDialog(meta, paintPubKeys);
-      };
-    });
-  };
-  paintPubKeys();
-
-  /* ---------- 管理员：平台安装 / 卸载 ---------- */
+  const pubKeysStatus = $('#pubKeysStatus');
   const pubList = $('#pubList');
   const pubAvailable = $('#pubAvailable');
   const pubListError = $('#pubListError');
+  const pubListStatus = $('#pubListStatus');
 
-  const paintPublish = async () => {
-    if (!pubList) return;
-    pubList.innerHTML = '<div class="pub-admin-loading">加载中…</div>';
-    let r;
-    try {
-      r = await api.publishers();
-    } catch (e) {
-      pubList.innerHTML = `<div class="hint" style="color:var(--err)">加载失败：${ui.esc(e.message)}</div>`;
+  let pubCache = null;
+  const nowText = () => new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+
+  const paintPubKeys = (installed) => {
+    if (!pubKeys) return;
+    if (pubKeysStatus) pubKeysStatus.textContent = installed.length ? `已安装 ${installed.length} 个平台` : '';
+    if (!installed.length) {
+      pubKeys.innerHTML = `<div class="pub-admin-empty">还没有可用的发布平台${
+        isAdmin ? '，去「管理员设置」下载安装' : '，请联系管理员安装'}</div>`;
       return;
     }
-    const installed = r.installed || [];
-    const available = (r.available || []).filter((a) => !installed.some((p) => p.id === a.id));
+    pubKeys.innerHTML = installed.map((p) => {
+      const configured = !!(p.config && Object.keys(p.config).length);
+      return `
+      <div class="pub-admin-row">
+        <div class="pub-admin-info">
+          <b>${ui.esc(p.name || p.id)}</b>
+          <span class="pub-admin-meta">v${ui.esc(p.version || '?')}</span>
+          ${p.desc ? `<span class="pub-admin-desc">${ui.esc(p.desc)}</span>` : ''}
+        </div>
+        <div class="pub-admin-ops">
+          ${configured ? '<span class="tag tag-ok">已配置</span>' : '<span class="tag tag-warn">未配置</span>'}
+          <button class="btn btn-ghost btn-sm" data-key-config="${ui.esc(p.id)}" ${p.missing ? 'disabled' : ''}>配置密钥</button>
+        </div>
+      </div>`;
+    }).join('');
+    pubKeys.querySelectorAll('[data-key-config]').forEach((btn) => {
+      btn.onclick = () => {
+        const meta = installed.find((p) => p.id === btn.dataset.keyConfig);
+        if (meta) openPublisherConfigDialog(meta, () => paintPublishers(true));
+      };
+    });
+  };
+
+  const paintPublish = (installed, available, error) => {
+    if (!pubList) return;
+    if (pubListStatus) pubListStatus.textContent = installed.length ? `${installed.length} 个` : '';
 
     pubList.innerHTML = installed.length
       ? installed.map((p) => `
@@ -280,11 +341,15 @@ export async function render(el, ctx) {
             ${p.desc ? `<span class="pub-admin-desc">${ui.esc(p.desc)}</span>` : ''}
           </div>
           <div class="pub-admin-ops">
-            <button class="btn btn-ghost btn-sm" data-pub-config="${ui.esc(p.id)}" ${p.missing ? 'disabled' : ''}>配置</button>
             <button class="btn btn-danger btn-sm" data-pub-del="${ui.esc(p.id)}">卸载</button>
           </div>
         </div>`).join('')
-      : `<div class="pub-admin-empty">还没有安装平台，可在下方按需下载</div>`;
+      : '<div class="pub-admin-empty">还没有安装平台，可在下方按需下载</div>';
+
+    if (pubListError) {
+      pubListError.textContent = error ? `清单获取失败：${error}` : '';
+      pubListError.hidden = !error;
+    }
 
     if (pubAvailable) {
       pubAvailable.innerHTML = available.length
@@ -300,8 +365,7 @@ export async function render(el, ctx) {
                 data-name="${ui.esc(a.name || '')}" data-desc="${ui.esc(a.desc || '')}">下载安装</button>
             </div>
           </div>`).join('')
-        : '<div class="pub-admin-empty">仓库清单里没有可安装的平台</div>';
-      pubListError.textContent = r.error || '';
+        : `<div class="pub-admin-empty">${error ? '清单暂不可用，网络恢复后可重试' : '仓库清单里没有可安装的平台'}</div>`;
       pubAvailable.querySelectorAll('[data-pub-install]').forEach((btn) => {
         btn.onclick = async () => {
           btn.disabled = true;
@@ -309,9 +373,7 @@ export async function render(el, ctx) {
           try {
             const p = await api.installPublisher(btn.dataset.pubInstall, btn.dataset.name, btn.dataset.desc);
             ui.toast('平台已安装', p.name || p.id, 'ok');
-            paintPublish();
-          paintPubKeys();
-            paintPubKeys();
+            paintPublishers(true);
           } catch (e) {
             btn.disabled = false;
             btn.textContent = '下载安装';
@@ -321,12 +383,6 @@ export async function render(el, ctx) {
       });
     }
 
-    pubList.querySelectorAll('[data-pub-config]').forEach((btn) => {
-      btn.onclick = () => {
-        const meta = installed.find((p) => p.id === btn.dataset.pubConfig);
-        if (meta) openPublisherConfigDialog(meta, paintPublish);
-      };
-    });
     pubList.querySelectorAll('[data-pub-del]').forEach((btn) => {
       btn.onclick = async () => {
         const meta = installed.find((p) => p.id === btn.dataset.pubDel);
@@ -339,13 +395,49 @@ export async function render(el, ctx) {
         try {
           await api.removePublisher(btn.dataset.pubDel);
           ui.toast('已卸载', '', 'ok');
-          paintPublish();
-          paintPubKeys();
+          paintPublishers(true);
         } catch (e) { ui.toast('卸载失败', e.message, 'err'); }
       };
     });
   };
-  if (isAdmin) paintPublish();
+
+  // force=true 时不复用缓存；安装 / 卸载 / 改密钥后必须 force
+  const paintPublishers = async (force = false) => {
+    if (!force && pubCache) {
+      paintPubKeys(pubCache.installed || []);
+      if (isAdmin) {
+        const installed = pubCache.installed || [];
+        paintPublish(installed, (pubCache.available || []).filter((a) => !installed.some((p) => p.id === a.id)), pubCache.error);
+      }
+      return;
+    }
+    if (pubKeys) pubKeys.innerHTML = '<div class="pub-admin-loading">加载中…</div>';
+    if (pubList) pubList.innerHTML = '<div class="pub-admin-loading">加载中…</div>';
+    try {
+      pubCache = await api.publishers();
+    } catch (e) {
+      pubCache = null;
+      const msg = `<div class="hint" style="color:var(--err)">加载失败：${ui.esc(e.message)}</div>`;
+      if (pubKeys) pubKeys.innerHTML = msg;
+      if (pubList) pubList.innerHTML = msg;
+      return;
+    }
+    const installed = pubCache.installed || [];
+    paintPubKeys(installed);
+    if (isAdmin) {
+      paintPublish(installed, (pubCache.available || []).filter((a) => !installed.some((p) => p.id === a.id)), pubCache.error);
+    }
+  };
+  paintPublishers();
+
+  /* ---------- 保存状态指示 ---------- */
+  const setStatus = (node, text, kind = '') => {
+    if (!node) return;
+    node.textContent = text;
+    node.dataset.kind = kind;
+  };
+
+
 
   /* ---------- 管理员：GitHub 加速源（即时保存） ---------- */
   const ghToggle = $('#ghProxyToggle');
@@ -357,14 +449,17 @@ export async function render(el, ctx) {
     const presetsEl = $('#ghPresets');
     const customEl = $('#ghCustomList');
     const statusEl = $('#ghStatus');
+    const cardStatus = $('#ghProxyStatus');
 
     const commitGh = async () => {
+      setStatus(cardStatus, '保存中…');
       try {
         const r = await api.saveGithubProxy({ enabled: gh.enabled, active: gh.active, custom: gh.custom });
         gh = { ...gh, enabled: !!r.enabled, active: r.active || '', custom: r.custom || [] };
         paintGh();
-        ui.toast('GitHub 加速设置已保存', '', 'ok', 1800);
+        setStatus(cardStatus, `已保存 · ${nowText()}`, 'ok');
       } catch (e) {
+        setStatus(cardStatus, '保存失败', 'err');
         ui.toast('GitHub 加速设置保存失败', e.message, 'err', 5000);
       }
     };
@@ -470,27 +565,33 @@ export async function render(el, ctx) {
   /* ---------- 图床（输入防抖后即时保存） ---------- */
   const cloudOn = $('#cloudOn');
   if (cloudOn) {
+    const cardStatus = $('#cloudStatus');
     const commitCloudinary = ui.debounce(async (next) => {
+      setStatus(cardStatus, '保存中…');
       try {
         await api.saveSettings({ cloudinary: { ...next } });
         if (ctx.state) ctx.state.cloudinary = { ...(ctx.state.cloudinary || {}), ...next };
         ctx.syncCloudinary && ctx.syncCloudinary(next.enabled);
-        ui.toast('图床设置已保存', '', 'ok', 1800);
+        setStatus(cardStatus, `已保存 · ${nowText()}`, 'ok');
       } catch (e) {
+        setStatus(cardStatus, '未保存 · 检查填写', 'err');
         ui.toast('图床设置保存失败', e.message, 'err', 5000);
       }
     }, 600);
+    // 切标签 / 离开前立刻提交，避免状态指示滞后
+    flushPending = () => commitCloudinary.flush();
     const snapshot = () => ({
       enabled: cloudOn.checked,
       cloudName: $('#cloudName').value.trim(),
       uploadPreset: $('#preset').value.trim(),
     });
+    const soon = () => { setStatus(cardStatus, '待保存…'); commitCloudinary(snapshot()); };
     cloudOn.onchange = () => {
       $('#cloudStateText').textContent = cloudOn.checked ? '已启用' : '未启用';
-      commitCloudinary(snapshot());
+      soon();
     };
-    $('#cloudName').oninput = () => commitCloudinary(snapshot());
-    $('#preset').oninput = () => commitCloudinary(snapshot());
+    $('#cloudName').oninput = soon;
+    $('#preset').oninput = soon;
   }
 
   /* ---------- 存储路径（立即生效） ---------- */
@@ -514,18 +615,22 @@ export async function render(el, ctx) {
   reloadBtn && (reloadBtn.onclick = () => ctx.refresh());
 
   /* ---------- 检测更新 ---------- */
+  const updateStatus = $('#updateStatus');
   const paintUpdate = (r) => {
     const box = $('#updateResult');
     box.hidden = false;
     if (r.error) {
+      setStatus(updateStatus, '检查失败', 'err');
       box.innerHTML = `<div class="update-card is-err">${ui.icon('alert', 18)}<div class="update-body"><b>检查失败</b><p>${ui.esc(r.error)}</p></div></div>`;
       return;
     }
     if (!r.hasUpdate) {
       const sameVer = r.latest && r.latest === r.current;
+      setStatus(updateStatus, `已是最新 · ${nowText()}`, 'ok');
       box.innerHTML = `<div class="update-card is-ok">${ui.icon('check', 18)}<div class="update-body"><b>已是最新版本</b><p>当前 v${ui.esc(r.current)}${sameVer ? ` · 仓库最新 v${ui.esc(r.latest)}` : ''}</p></div></div>`;
       return;
     }
+    setStatus(updateStatus, `有新版 v${r.latest}`, 'new');
     const link = (label, url, icon) => url
       ? `<a class="btn btn-ghost btn-sm" href="${ui.esc(url)}" target="_blank" rel="noopener noreferrer">${ui.icon(icon, 14)}<span>${label}</span></a>`
       : '';
@@ -554,6 +659,7 @@ export async function render(el, ctx) {
     const label = btn.querySelector('span');
     btn.disabled = true;
     label.textContent = '检查中…';
+    setStatus(updateStatus, '正在连接仓库…');
     try {
       paintUpdate(await api.checkUpdate());
     } catch (err) {
