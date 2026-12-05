@@ -328,7 +328,7 @@ export async function render(el, ctx) {
     });
   };
 
-  const paintPublish = (installed, available, error) => {
+  const paintPublish = (installed, available, error, catalogCount = 0) => {
     if (!pubList) return;
     if (pubListStatus) pubListStatus.textContent = installed.length ? `${installed.length} 个` : '';
 
@@ -365,7 +365,9 @@ export async function render(el, ctx) {
                 data-name="${ui.esc(a.name || '')}" data-desc="${ui.esc(a.desc || '')}">下载安装</button>
             </div>
           </div>`).join('')
-        : `<div class="pub-admin-empty">${error ? '清单暂不可用，网络恢复后可重试' : '仓库清单里没有可安装的平台'}</div>`;
+        : `<div class="pub-admin-empty">${
+          error ? '清单暂不可用，网络恢复后可重试'
+            : catalogCount ? '仓库里的平台都已安装' : '仓库清单里没有可安装的平台'}</div>`;
       pubAvailable.querySelectorAll('[data-pub-install]').forEach((btn) => {
         btn.onclick = async () => {
           btn.disabled = true;
@@ -407,7 +409,8 @@ export async function render(el, ctx) {
       paintPubKeys(pubCache.installed || []);
       if (isAdmin) {
         const installed = pubCache.installed || [];
-        paintPublish(installed, (pubCache.available || []).filter((a) => !installed.some((p) => p.id === a.id)), pubCache.error);
+        const catalog = pubCache.available || [];
+        paintPublish(installed, catalog.filter((a) => !installed.some((p) => p.id === a.id)), pubCache.error, catalog.length);
       }
       return;
     }
@@ -425,7 +428,8 @@ export async function render(el, ctx) {
     const installed = pubCache.installed || [];
     paintPubKeys(installed);
     if (isAdmin) {
-      paintPublish(installed, (pubCache.available || []).filter((a) => !installed.some((p) => p.id === a.id)), pubCache.error);
+      const catalog = pubCache.available || [];
+      paintPublish(installed, catalog.filter((a) => !installed.some((p) => p.id === a.id)), pubCache.error, catalog.length);
     }
   };
   paintPublishers();
