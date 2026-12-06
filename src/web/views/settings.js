@@ -4,6 +4,7 @@
 import { api } from '../api.js';
 import * as ui from '../ui.js';
 import { openPublisherConfigDialog } from '../publish.js';
+import { mountAppearance } from '../appearance.js';
 
 const TUTORIAL_URL = 'https://blog.waterfish.ren/article/4023794e-eb27-8082-a989-db0ca64a70c9';
 const REPO_URL = 'https://github.com/12hgl/waterfish_anthology';
@@ -11,27 +12,61 @@ const REPO_URL = 'https://github.com/12hgl/waterfish_anthology';
 export async function render(el, ctx) {
   const st = ctx.state || await ctx.refreshState();
   const isAdmin = !!st.user?.isAdmin || st.user?.source === 'local';
+  const isLocal = st.user?.source === 'local';
   const userName = st.user?.name || '未知';
+  // 局域网直连时后端用户名为「本地直连」，展示成「本机用户」避免与来源重复
+  const displayName = isLocal ? '本机用户' : userName;
+  const avatar = [...displayName][0] || '?';
 
   // 子标签支持深链：#settings/admin 直达管理员设置，刷新与前进后退都保留
   const tabsDef = [
+    { id: 'account', label: '账号与外观' },
     { id: 'publish', label: '发布设置' },
     ...(isAdmin ? [{ id: 'admin', label: '管理员设置' }] : []),
     { id: 'about', label: '关于与更新' },
   ];
-  const initial = tabsDef.some((t) => t.id === ctx.params?.id) ? ctx.params.id : 'publish';
+  const initial = tabsDef.some((t) => t.id === ctx.params?.id) ? ctx.params.id : 'account';
 
   el.innerHTML = `
     <div class="page-head">
       <div>
         <h1 class="page-title">设置</h1>
-        <p class="page-sub">发布平台、图床与存储；外观在左下角账号卡片里</p>
+        <p class="page-sub">账号、外观、发布平台与存储</p>
       </div>
     </div>
 
     <div class="subnav" id="subnav" role="tablist">
       ${tabsDef.map((t) => `<button class="subnav-item${t.id === initial ? ' is-active' : ''}" role="tab"
         aria-selected="${t.id === initial}" data-tab="${t.id}">${t.label}</button>`).join('')}
+    </div>
+
+    <!-- 账号与外观（所有人可见） -->
+    <div data-panel="account" role="tabpanel" ${initial === 'account' ? '' : 'hidden'}>
+      <div class="card card-pad section">
+        <div class="section-title">账号</div>
+        <p class="section-desc">数据按 NAS 账号隔离，各账号的文章、图片与设置互不影响。</p>
+        <div class="account-row">
+          <span class="avatar">${ui.esc(avatar)}</span>
+          <div class="account-info">
+            <b title="${ui.esc(displayName)}">${ui.esc(displayName)}</b>
+            <span>${isAdmin ? '管理员' : '成员'} · ${isLocal ? '局域网直连' : '飞牛账号'}</span>
+          </div>
+          <div class="account-stats">
+            <span><b>${ui.fmtCount(st.stats?.articles ?? 0)}</b> 篇文章</span>
+            <span><b>${ui.fmtCount(st.stats?.localImages ?? 0)}</b> 张本地图片</span>
+            <span><b>${ui.fmtCount(st.stats?.cloudImages ?? 0)}</b> 张云图</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-pad section">
+        <div class="section-head">
+          <div class="section-title">外观</div>
+          <span class="section-status" id="apStatus"></span>
+        </div>
+        <p class="section-desc">主题整体打包配色、字体、字号与背景，点一下立即生效；改动自动保存。</p>
+        <div id="apMount"></div>
+      </div>
     </div>
 
     <!-- 发布设置（所有账号可用；平台安装 / 卸载在管理员设置） -->
@@ -200,7 +235,7 @@ export async function render(el, ctx) {
         <dl class="kv">
           <dt>应用名称</dt><dd>水鱼文集</dd>
           <dt>当前版本</dt><dd>v${ui.esc(st.version)}</dd>
-          <dt>登录账号</dt><dd>${ui.esc(userName)}${isAdmin ? ' · 管理员' : ' · 成员'}${st.user?.source === 'local' ? ' · 局域网直连' : ''}</dd>
+          <dt>登录账号</dt><dd>${ui.esc(displayName)} · ${isAdmin ? '管理员' : '成员'}${isLocal ? ' · 局域网直连' : ''}</dd>
           <dt>开源协议</dt><dd>MIT License</dd>
         </dl>
 
@@ -240,7 +275,7 @@ export async function render(el, ctx) {
   let flushPending = () => {};   // 切标签前把防抖中的保存立刻提交
 
   const showTab = (id, { sync = true } = {}) => {
-    if (!panels.some((p) => p.dataset.panel === id)) id = 'publish';
+    if (!panels.some((p) => p.dataset.panel === id)) id = 'account';
     tabs.forEach((x) => {
       const on = x.dataset.tab === id;
       x.classList.toggle('is-active', on);
@@ -248,7 +283,7 @@ export async function render(el, ctx) {
     });
     panels.forEach((p) => { p.hidden = p.dataset.panel !== id; });
     if (sync) {
-      const hash = id === 'publish' ? '#settings' : `#settings/${id}`;
+      const hash = id === 'account' ? '#settings' : `#settings/${id}`;
       if (location.hash !== hash) ctx.syncHash && ctx.syncHash(hash);
     }
   };
@@ -440,6 +475,11 @@ export async function render(el, ctx) {
     node.textContent = text;
     node.dataset.kind = kind;
   };
+
+  /* ---------- 账号与外观 ---------- */
+  mountAppearance($('#apMount'), ctx, {
+    onStatus: (text, kind) => setStatus($('#apStatus'), text, kind),
+  });
 
 
 

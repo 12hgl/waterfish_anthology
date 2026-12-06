@@ -1,8 +1,7 @@
-/* 外观与账号：用户卡片内置在侧栏底部，点开是外观抽屉（全局可用）。
+/* 外观：主题模式 / 主题卡片 / 自定义主题上传，挂在设置页「账号与外观」。
    主题是 .js 文件，简单（一行一条声明）或复杂（function theme(api)）两种写法。
    保存模型：改动即时保存，失败回滚到上次保存值。 */
 
-import { api } from './api.js';
 import * as ui from './ui.js';
 
 const MAX_THEME_JS = 64 * 1024;
@@ -68,10 +67,12 @@ function downloadSample(name, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
+const FONT_SHORT = { '系统字体': '系统', '衬线字体': '衬线', '圆体': '圆体' };
+
 function themeCard(t, active, isCustom = false) {
   const meta = isCustom
     ? fmtBytes(new Blob([t.js || '']).size) + ' · ' + (/function\s+theme\s*\(/.test(t.js || '') ? '复杂' : '简单')
-    : `${t.font} · ${t.scale} · ${t.bg}`;
+    : `${FONT_SHORT[t.font] || t.font} · ${t.scale} · ${t.bg}`;
   return `
     <button class="theme-card ${active ? 'is-active' : ''}" data-theme="${ui.esc(isCustom ? t.name : t.id)}" title="${ui.esc(t.name)}">
       <span class="theme-preview">
@@ -80,96 +81,69 @@ function themeCard(t, active, isCustom = false) {
         <span class="tp-line short"></span>
       </span>
       <span class="theme-name">${ui.esc(t.name)}</span>
-      <span class="theme-meta">${ui.esc(meta)}</span>
+      <span class="theme-meta" title="${ui.esc(meta)}">${ui.esc(meta)}</span>
       ${isCustom ? `<span class="theme-del" data-del-theme="${ui.esc(t.name)}" title="移除主题">${ui.icon('close', 12)}</span>` : ''}
     </button>`;
 }
 
-// 初始化：填充侧栏用户卡片并挂好抽屉；返回打开抽屉的函数供需要处复用
-export function initAppearance(ctx) {
-  const chip = document.getElementById('userChip');
-  const dockHost = document.getElementById('dockHost');
+// 在设置页挂载外观控件；账号信息由设置页自己渲染
+export function mountAppearance(root, ctx, { onStatus } = {}) {
+  if (!root) return { refresh() {} };
+  const notify = (text, kind = '') => { try { onStatus && onStatus(text, kind); } catch { /* 忽略 */ } };
 
-  const paintUser = () => {
-    const st = ctx.state || {};
-    const userName = st.user?.name || '未知';
-    const avatar = document.getElementById('userAvatar');
-    avatar.textContent = [...userName][0] || '?';
-    document.getElementById('userName').textContent = userName;
-    document.getElementById('userPalette').innerHTML = ui.icon('palette', 15);
-  };
-
-  dockHost.innerHTML = `
-    <aside class="ap-drawer" id="apDrawer" aria-label="外观设置">
-      <div class="ap-drawer-head">
-        <div class="ap-drawer-user" id="apDrawerUser"></div>
-        <button class="icon-btn ap-drawer-close" id="apClose" title="关闭">${ui.icon('close', 16)}</button>
+  root.innerHTML = `
+    <div class="ap-block">
+      <div class="ap-label">主题模式</div>
+      <div class="tabs" id="apMode">
+        <button class="tab" data-mode="auto">跟随系统</button>
+        <button class="tab" data-mode="light">浅色</button>
+        <button class="tab" data-mode="dark">深色</button>
       </div>
-      <div class="ap-drawer-body">
-        <div class="ap-block">
-          <div class="ap-label">主题模式</div>
-          <div class="tabs" id="apMode">
-            <button class="tab" data-mode="auto">跟随系统</button>
-            <button class="tab" data-mode="light">浅色</button>
-            <button class="tab" data-mode="dark">深色</button>
-          </div>
-        </div>
+    </div>
 
-        <div style="margin-top:20px">
-          <div class="ap-label">主题</div>
-          <div class="theme-grid" id="apThemes"></div>
-        </div>
+    <div class="ap-row">
+      <div class="ap-label">主题</div>
+      <div class="theme-grid" id="apThemes"></div>
+    </div>
 
-        <div style="margin-top:20px">
-          <div class="ap-label">自定义主题</div>
-          <div class="ap-upload" id="apUpload"></div>
-          <div class="ap-hint" style="margin-top:10px">
-            <p style="margin:0 0 8px">主题是 .js 文件，两种写法：<b>简单</b>一行一条只调外观；<b>复杂</b>定义 function theme(api)，可调界面、动画、图标。</p>
-            <pre class="ap-spec">主色: #1F6C9F
+    <div class="ap-row">
+      <div class="ap-label">自定义主题</div>
+      <div class="ap-upload" id="apUpload"></div>
+      <div class="ap-hint">
+        <p style="margin:0 0 8px">主题是 .js 文件，两种写法：<b>简单</b>一行一条只调外观；<b>复杂</b>定义 function theme(api)，可调界面、动画、图标。</p>
+        <pre class="ap-spec">主色: #1F6C9F
 副色: #B45309
 背景: https://example.com/bg.jpg
 字体: 宋体</pre>
-            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-              <button class="btn btn-ghost btn-sm" id="apSampleSimple">${ui.icon('download', 13)}<span>简单示例</span></button>
-              <button class="btn btn-ghost btn-sm" id="apSampleComplex">${ui.icon('download', 13)}<span>复杂示例</span></button>
-            </div>
-          </div>
-        </div>
-
-        <div style="margin-top:20px">
-          <div class="ap-label">预览</div>
-          <div class="ap-preview">
-            正文示例：<b>粗体文字</b>、<span class="ap-link">链接样式</span>、<code style="font-family:var(--mono);font-size:12px;background:var(--surface-3);padding:.12em .4em;border-radius:4px">code</code>
-          </div>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" id="apSampleSimple">${ui.icon('download', 13)}<span>简单示例</span></button>
+          <button class="btn btn-ghost btn-sm" id="apSampleComplex">${ui.icon('download', 13)}<span>复杂示例</span></button>
         </div>
       </div>
-    </aside>`;
+    </div>
 
-  const drawer = dockHost.querySelector('#apDrawer');
+    <div class="ap-row">
+      <div class="ap-label">预览</div>
+      <div class="ap-preview">
+        正文示例：<b>粗体文字</b>、<span class="ap-link">链接样式</span>、<code style="font-family:var(--mono);font-size:12px;background:var(--surface-3);padding:.12em .4em;border-radius:4px">code</code>
+      </div>
+    </div>
+  `;
+
   let appearance = clone(ctx.state?.appearance || {});
-
-  paintUser();
-  paintDrawerUser();
-
-  function paintDrawerUser() {
-    const st = ctx.state || {};
-    const userName = st.user?.name || '未知';
-    const isAdmin = !!st.user?.isAdmin || st.user?.source === 'local';
-    const avatar = [...userName][0] || '?';
-    document.getElementById('apDrawerUser').innerHTML = `
-      <span class="avatar">${ui.esc(avatar)}</span>
-      <div>
-        <b>${ui.esc(userName)}</b>
-        <span>${isAdmin ? '管理员' : '成员'} · ${st.stats?.articles ?? 0} 篇文章 · ${st.stats?.localImages ?? 0} 张图片</span>
-      </div>`;
-  }
 
   // 改动即保存：成功后以服务端清洗结果为准，失败则回滚到上次保存值
   const commitAppearance = async () => {
+    notify('保存中…');
     try {
       const applied = await ctx.saveAppearance(clone(appearance));
       appearance = clone(applied);
-    } catch { appearance = clone(ctx.state?.appearance || {}); }
+      const t = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+      notify(`已保存 · ${t}`, 'ok');
+    } catch {
+      appearance = clone(ctx.state?.appearance || {});
+      notify('保存失败', 'err');
+    }
     paintThemes();
     paintMode();
   };
@@ -177,7 +151,7 @@ export function initAppearance(ctx) {
   const paintThemes = () => {
     const active = appearance.theme || 'default';
     const custom = appearance.themes || [];
-    const grid = dockHost.querySelector('#apThemes');
+    const grid = root.querySelector('#apThemes');
     grid.innerHTML = [
       ...THEMES.map((t) => themeCard(t, active === t.id)),
       ...custom.map((t) => themeCard(t, active === t.name, true)),
@@ -207,7 +181,7 @@ export function initAppearance(ctx) {
   };
 
   function paintUploadBox() {
-    const box = dockHost.querySelector('#apUpload');
+    const box = root.querySelector('#apUpload');
     const custom = appearance.themes || [];
     box.innerHTML = `
       <input type="file" id="apThemeFile" accept=".js,text/javascript,application/javascript">
@@ -256,12 +230,12 @@ export function initAppearance(ctx) {
 
   const paintMode = () => {
     const mode = appearance.mode || 'auto';
-    dockHost.querySelectorAll('#apMode .tab').forEach((t) => {
+    root.querySelectorAll('#apMode .tab').forEach((t) => {
       t.classList.toggle('is-active', mode === t.dataset.mode);
     });
   };
 
-  dockHost.querySelectorAll('#apMode .tab').forEach((t) => {
+  root.querySelectorAll('#apMode .tab').forEach((t) => {
     t.onclick = () => {
       if ((appearance.mode || 'auto') === t.dataset.mode) return;
       appearance.mode = t.dataset.mode;
@@ -269,26 +243,18 @@ export function initAppearance(ctx) {
     };
   });
 
-  dockHost.querySelector('#apSampleSimple').onclick = () => downloadSample('my-theme.js', SAMPLE_SIMPLE);
-  dockHost.querySelector('#apSampleComplex').onclick = () => downloadSample('fancy-theme.js', SAMPLE_COMPLEX);
+  root.querySelector('#apSampleSimple').onclick = () => downloadSample('my-theme.js', SAMPLE_SIMPLE);
+  root.querySelector('#apSampleComplex').onclick = () => downloadSample('fancy-theme.js', SAMPLE_COMPLEX);
 
   paintThemes();
   paintMode();
 
-  /* ---------- 抽屉开合 ---------- */
-  const setDrawer = (open) => drawer.classList.toggle('open', open);
-  chip.onclick = () => {
-    // 打开前刷新一次账号统计（文章 / 图片数会变）
-    ctx.refreshState().then(() => { appearance = clone(ctx.state?.appearance || {}); paintDrawerUser(); paintThemes(); paintMode(); }).catch(() => {});
-    setDrawer(!drawer.classList.contains('open'));
+  return {
+    // 外部数据变化（如重新拉取 state）后同步一次
+    refresh() {
+      appearance = clone(ctx.state?.appearance || {});
+      paintThemes();
+      paintMode();
+    },
   };
-  dockHost.querySelector('#apClose').onclick = () => setDrawer(false);
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (drawer.classList.contains('open') && !document.getElementById('modalHost').classList.contains('open')) {
-      setDrawer(false);
-    }
-  });
-
-  return setDrawer;
 }
