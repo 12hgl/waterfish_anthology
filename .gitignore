@@ -13,3 +13,14 @@ Thumbs.db
 
 # 本地编译产物
 /src/waterfish-anthology
+
+# 开发者内部材料（仓库面向最终用户，不进版本库）
+AGENTS.md
+/dev-notes/
+/notes/
+
+# 签名材料（证书 / 私钥 / 导入记录，严禁入库）
+*.key
+*.crt
+*.p12
+/fnpack-sign/

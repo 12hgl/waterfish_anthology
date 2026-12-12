@@ -18,22 +18,15 @@ Markdown 文章库、本地 / 图床双通道图片库、本地网页检测（SE
 | --- | --- |
 | ![文章库](docs/screenshots/01-articles.png) | ![编辑器](docs/screenshots/02-editor.png) |
 
-| 网页检测 | 存储路径授权 |
+| 网页检测 | 账号与外观 |
 | --- | --- |
-| ![网页检测](docs/screenshots/04-seo.png) | ![存储路径](docs/screenshots/05-storage.png) |
+| ![网页检测](docs/screenshots/04-seo.png) | ![账号与外观](docs/screenshots/08-account.png) |
 
-编辑器（撤销 / 重做 · 代码块 · 每篇文章独立的自动保存）：
-
-![编辑器](docs/screenshots/09-editor-autosave.png)
-
-深色主题、图片库、应用图标与账号卡片：
+深色主题与应用图标：
 
 ![深色](docs/screenshots/03-dark.png)
-![图片库](docs/screenshots/07-images.png)
 ![图标](docs/screenshots/06-icon.png)
-![账号卡片](docs/screenshots/08-account.png)
 
-> 上架自查（对照飞牛官方文档逐项核对）：[docs/fnnas-checklist.md](docs/fnnas-checklist.md)
 
 ---
 
@@ -77,7 +70,7 @@ Markdown 文章库、本地 / 图床双通道图片库、本地网页检测（SE
 | --- | --- | --- |
 | 后端 | **Go 1.21，纯标准库** | 单个静态二进制，`CGO_ENABLED=0` 交叉编译，NAS 上零运行时依赖 |
 | 前端 | **原生 ES Module + 手写 CSS** | 无 npm 构建链，`go:embed` 打包进二进制；Markdown 渲染用内置的 marked |
-| 打包 | **fnpack 1.2.3** | 官方工具，产出 `x86` / `arm` 两个 `.fpk` |
+| 打包 | **fnpack 1.3.4** | 官方工具，产出 `x86` / `arm` 两个 `.fpk` |
 | 权限 | `config/privilege` → `run-as = package` | 专用包用户运行，非 root |
 
 > 之所以刻意不用任何第三方 Go 依赖：NAS 环境常常无法访问 Go 模块代理，纯标准库可以让 `go build` 在任何离线机器上一次通过。
@@ -101,9 +94,11 @@ waterfish_anthology/
 │   ├── publish.go              发布适配器管理（下载 / 配置 / 卸载）
 │   ├── external.go             外部 .md 读写：授权范围校验、frontmatter 保真、导入
 │   ├── trimapi.go              飞牛开放接口客户端（Unix Socket + TRIM_API_TOKEN）
-│   ├── docs/theme-guide.md     外观主题定制说明（内置主题 + 简单 / 复杂自定义主题）
 │   └── web/                    前端（index.html / style.css / app.js / editor.js / publish.js / external.js / views/）
 │       └── vendor/             内置第三方前端库（marked、飞牛 JS SDK）
+├── docs/                       文档与配图
+│   ├── theme-guide.md          外观主题定制说明（内置主题 + 简单 / 复杂自定义主题）
+│   └── screenshots/            README 配图
 ├── publishers/                 发布适配器仓库（index.js 清单 + notionnext.js / wordpress.js，契约见 publishers/README.md）
 ├── packaging/                  fpk 骨架
 │   ├── manifest                应用元数据
@@ -283,7 +278,7 @@ appcenter-cli install-fpk dist/waterfish_anthology_x86.fpk
 `${TRIM_PKGVAR}/users/<用户名>/config.json`，默认存储在该用户自己的
 `users/<用户名>/data/` 下；运行日志在 `${TRIM_PKGVAR}/info.log`。
 
-**升级用户的数据继承**：从更早的内部测试版本升级后，首位登录的管理员
+**升级用户的数据继承**：从更早的预览版本升级后，首位登录的管理员
 （或局域网直连）会自动继承旧版的文章、图片与图床配置，历史数据不丢；
 此后其他管理员和成员账号各自使用全新的独立空间。
 **卸载应用不会删除上述用户数据。**
